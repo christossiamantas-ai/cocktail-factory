@@ -10646,7 +10646,7 @@ elif page == "🧼 Συντήρηση & HACCP":
             today = datetime.now(greece_tz).date()
             year = int(st.number_input("Έτος καθαρισμών", 2000, today.year + 1, today.year, step=1))
             st.write("Υπεύθυνος · Καλούδης")
-            st.caption("Επίλεξε τις ημερομηνίες στις οποίες έγιναν όλες οι εργασίες κάθε κατηγορίας. Η ώρα αφορά την καταχώριση. Οι υπάρχουσες εγγραφές διατηρούνται.")
+            st.caption("Επίλεξε τις ημερομηνίες στις οποίες έγιναν όλες οι εργασίες κάθε κατηγορίας. Η ώρα αφορά τη μαζική καταχώριση και είναι κοινή για την παρτίδα. Οι υπάρχουσες εγγραφές διατηρούνται.")
             def recorded_dates(item):
                 result = (supabase.table("haccp_log").select("date")
                           .eq("log_type", "Καθαρισμός").eq("item", item)
@@ -10660,6 +10660,20 @@ elif page == "🧼 Συντήρηση & HACCP":
             if not days:
                 st.info("Η καταχώριση ανοίγει την πρώτη ημέρα του έτους.")
             else:
+                use_schedule = year == 2026 and st.checkbox(
+                    "Προεπιλογή 2026 · καθημερινά, κάθε Κυριακή και τελευταία εργάσιμη (Δευτέρα–Παρασκευή)",
+                    key="annual_schedule_2026")
+                def scheduled(item, day):
+                    d = datetime.strptime(day, "%d/%m/%Y").date()
+                    if item == "Ημερήσιος Καθαρισμός":
+                        return True
+                    if item == "Εβδομαδιαίος Καθαρισμός":
+                        return d.weekday() == 6
+                    if item == "Μηνιαίος Καθαρισμός":
+                        next_workday = d + timedelta(days=3 if d.weekday() == 4 else 1)
+                        return d.weekday() < 5 and next_workday.month != d.month
+                    return False
+
                 selected = {}
                 for item, tasks in tasks_data.items():
                     existing = recorded_dates(item)
@@ -10667,7 +10681,8 @@ elif page == "🧼 Συντήρηση & HACCP":
                     st.markdown(f"**{item} · {len(existing)} καταχωρισμένες ημέρες**")
                     st.caption(" • ".join(cleaning_detail(task) for task in tasks))
                     selected[item] = st.multiselect(f"Ημερομηνίες · {item}", available,
-                                                   key=f"annual_{year}_{item}")
+                                                   default=[d for d in available if use_schedule and scheduled(item, d)],
+                                                   key=f"annual_{year}_{item}_{use_schedule}_{today}_{len(existing)}")
                 count = sum(map(len, selected.values()))
                 if count and st.button(f"Επιβεβαιώνω ότι έγιναν και αποθηκεύω {count} εγγραφές", key="annual_save"):
                     rows = []
