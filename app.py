@@ -10520,9 +10520,14 @@ elif page == "🧼 Συντήρηση & HACCP":
 
     # --- ΒΟΗΘΗΤΙΚΗ ΣΥΝΑΡΤΗΣΗ ΓΙΑ REPORT ΜΕ ΥΠΟΓΡΑΦΗ ---
     def generate_haccp_report_html(data, title="ΑΡΧΕΙΟ HACCP"):
+        from html import escape
         rows_html = ""
         for _, r in data.iterrows():
-            extra_info = r['cleaner'] if r['log_type'] == "Καθαρισμός" else r['notes']
+            extra_info = escape(str(r['notes']))
+            if r['log_type'] == "Καθαρισμός":
+                extra_info = escape(str(r['cleaner'])).replace(" | ", "<br>")
+                if pd.notna(r['notes']) and r['notes'] not in ("", "-"):
+                    extra_info += "<br>Παρατηρήσεις: " + escape(str(r['notes']))
             rows_html += f"<tr><td>{r['date']}</td><td>{r['time']}</td><td>{r['item']}</td><td>{r['value']}</td><td>{r['status']}</td><td>{extra_info}</td><td>{r['user_name']}</td></tr>"
         
         return f"""
@@ -10587,71 +10592,62 @@ elif page == "🧼 Συντήρηση & HACCP":
         # --- 📌 ΠΙΝΑΚΑΣ ΑΝΑΦΟΡΑΣ ΚΑΘΑΡΙΣΤΙΚΩΝ ---
         st.markdown("##### 📌 Πίνακας Αναφοράς Εγκεκριμένων Καθαριστικών")
         
-        reference_data = {
-            "Καθαριστικό / Απολυμαντικό": [
-                "🧪 Drolio", 
-                "🧪 P3-Steril", 
-                "🧪 Eco-Bac Foam Plus", 
-                "🧪 Swaz", 
-                "🧪 Crystal Class Cleaner Ammonia"
+        # Κοινή πηγή για τον πίνακα και το αρχείο HACCP.
+        cleaning_reference = {
+            "Drolio": [
+                "Σκεύη (ταψιά, πιάτα κτλ)",
+                "Εργαλεία (μαχαίρια, κουτάλια, σπάτουλες κτλ)",
             ],
-            "Ενδεδειγμένη Εφαρμογή & Διαδικασία": [
-                "Σκεύη, εργαλεία",
-                "Εξοπλισμός, επιφάνειες που έρχονται σε επαφή με τρόφιμα, ψυγεία/καταψύκτες, ράφια",
-                "Δάπεδα χώρου παρασκευής, δάπεδα αποθηκών",
-                "Τουαλέτες & αποδυτήρια, τοίχοι",
-                "Τζαμαρίες, παράθυρα, οροφές, φώτα, εξαερισμός"
-            ]
+            "P3-Steril": [
+                "Εξοπλισμός (μηχανές τεμαχισμού, μηχανές επεξεργασίας κτλ)",
+                "Επιφάνειες που έρχονται σε επαφή με τρόφιμα",
+                "Φούρνοι - θερμοθάλαμοι",
+                "Ψυγεία - καταψύκτες",
+                "Ράφια",
+            ],
+            "Eco-Bac Foam Plus": [
+                "Δάπεδα χώρου παραγωγής",
+                "Δάπεδα αποθηκών",
+            ],
+            "Swaz": [
+                "Τουαλέτες - Αποδυτήρια",
+                "Τοίχοι",
+            ],
+            "Crystal Class Cleaner Ammonia": [
+                "Τζαμαρίες",
+                "Παράθυρα",
+                "Οροφές",
+                "Φώτα",
+                "Εξαερισμός",
+            ],
         }
-        # Εμφάνιση του πίνακα όμορφα και καθαρά
-        st.table(pd.DataFrame(reference_data).set_index("Καθαριστικό / Απολυμαντικό"))
-        
+        st.table(pd.DataFrame([
+            {"Καθαριστικό / Απολυμαντικό": f"🧪 {product}",
+             "Ενδεδειγμένη Εφαρμογή & Διαδικασία": ", ".join(surfaces)}
+            for product, surfaces in cleaning_reference.items()
+        ]).set_index("Καθαριστικό / Απολυμαντικό"))
         st.divider()
 
-        # Οι δικές σου αναλυτικές λίστες εργασιών
         tasks_data = {
-            "Ημερήσιος Καθαρισμός": ["Σκεύη (ταψιά, πιάτα κτλ)", "Εργαλεία (μαχαίρια, κουτάλια, σπάτουλες κτλ)", "Εξοπλισμός (μηχανές τεμαχισμού, μηχανές επεξεργασίας κτλ)", "Επιφάνειες που έρχονται σε επαφή με τρόφιμα", "Δάπεδα χώρου παραγωγής, πόμολα και διακόπτες", "Τουαλέτες - Αποδυτήρια", "Απομάκρυνση απορριμμάτων", "Δάπεδα χώρου πώλησης" ],
+            "Ημερήσιος Καθαρισμός": ["Σκεύη (ταψιά, πιάτα κτλ)", "Εργαλεία (μαχαίρια, κουτάλια, σπάτουλες κτλ)", "Εξοπλισμός (μηχανές τεμαχισμού, μηχανές επεξεργασίας κτλ)", "Επιφάνειες που έρχονται σε επαφή με τρόφιμα", ("Δάπεδα χώρου παραγωγής", "πόμολα και διακόπτες"), "Τουαλέτες - Αποδυτήρια", "Απομάκρυνση απορριμμάτων", "Δάπεδα χώρου πώλησης" ],
             "Εβδομαδιαίος Καθαρισμός": ["Δάπεδα αποθηκών", "Ψυγεία - καταψύκτες", "Φούρνοι - θερμοθάλαμοι", "Τοίχοι", "Κάδοι απορριμμάτων", "Τζαμαρίες", "Καρέκλες - τραπέζια", "Ράφια"],
             "Μηνιαίος Καθαρισμός": ["Παράθυρα", "Οροφές", "Φώτα", "Εξαερισμός"]
         }
-        
-        # Η λίστα με τα εγκεκριμένα καθαριστικά σου για το HACCP
-        approved_cleaners = [
-            "Drolio", 
-            "P3-Steril", 
-            "Eco-Bac Foam Plus", 
-            "Swaz", 
-            "Crystal Class Cleaner Ammonia",
-            "Αντισηπτικό Χεριών",
-            "Νερό (Σκέτο)"
-        ]
-        
         category = st.radio("Πρόγραμμα:", list(tasks_data.keys()), horizontal=True)
         with st.form(f"cleaning_{category}"):
             st.markdown(f"#### {category}")
+            st.caption("Τα καθαριστικά καταγράφονται αυτόματα βάσει του πίνακα. Για τυχόν αποκλίσεις συμπληρώστε τις παρατηρήσεις.")
             responses = []
-            
-            # Δημιουργία των στηλών (πιο πλατιά στήλη για τα drop-downs)
             for i, task in enumerate(tasks_data[category]):
-                c_task, c_clean = st.columns([0.4, 0.6])
-                
-                # Checkbox για το αν έγινε η εργασία
-                done = c_task.checkbox(task, key=f"c_{category}_{i}")
-                
-                # Multiselect αντί για πληκτρολόγηση κειμένου
-                selected_cleaners = c_clean.multiselect(
-                    "Καθαριστικό", 
-                    options=approved_cleaners,
-                    key=f"cl_{category}_{i}", 
-                    placeholder="Επιλέξτε καθαριστικό(ά)...", 
-                    label_visibility="collapsed"
-                )
-                
-                if done: 
-                    # Φτιάχνει ένα ωραίο string με τα υλικά που επέλεξες
-                    cleaners_str = ", ".join(selected_cleaners) if selected_cleaners else "Χωρίς Καθαριστικό"
-                    responses.append(f"{task} ({cleaners_str})")
-            
+                surfaces = task if isinstance(task, tuple) else (task,)
+                if st.checkbox(", ".join(surfaces), key=f"c_{category}_{i}"):
+                    details = []
+                    for surface in surfaces:
+                        products = [name for name, uses in cleaning_reference.items() if surface in uses]
+                        cleaner_text = ", ".join(products) or "Δεν ορίζεται στον πίνακα"
+                        details.append(f"{surface} ({cleaner_text})")
+                    responses.append(" / ".join(details))
+
             st.divider()
             notes = st.text_input("📝 Παρατηρήσεις / Προβλήματα:", placeholder="π.χ. Έλλειψη απορρυπαντικού...", key=f"notes_{category}")
             
