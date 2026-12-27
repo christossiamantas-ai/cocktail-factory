@@ -10644,7 +10644,7 @@ elif page == "🧼 Συντήρηση & HACCP":
                     details = []
                     for surface in surfaces:
                         products = [name for name, uses in cleaning_reference.items() if surface in uses]
-                        cleaner_text = ", ".join(products) or "Δεν ορίζεται στον πίνακα"
+                        cleaner_text = ", ".join(products) or "πραγματοποιήθηκε"
                         details.append(f"{surface} ({cleaner_text})")
                     responses.append(" / ".join(details))
 
