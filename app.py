@@ -10633,35 +10633,100 @@ elif page == "🧼 Συντήρηση & HACCP":
             "Εβδομαδιαίος Καθαρισμός": ["Δάπεδα αποθηκών", "Ψυγεία - καταψύκτες", "Φούρνοι - θερμοθάλαμοι", "Τοίχοι", "Κάδοι απορριμμάτων", "Τζαμαρίες", "Καρέκλες - τραπέζια", "Ράφια"],
             "Μηνιαίος Καθαρισμός": ["Παράθυρα", "Οροφές", "Φώτα", "Εξαερισμός"]
         }
-        category = st.radio("Πρόγραμμα:", list(tasks_data.keys()), horizontal=True)
-        with st.form(f"cleaning_{category}"):
-            st.markdown(f"#### {category}")
-            st.caption("Τα καθαριστικά καταγράφονται αυτόματα βάσει του πίνακα. Για τυχόν αποκλίσεις συμπληρώστε τις παρατηρήσεις.")
-            responses = []
-            for i, task in enumerate(tasks_data[category]):
-                surfaces = task if isinstance(task, tuple) else (task,)
-                if st.checkbox(", ".join(surfaces), key=f"c_{category}_{i}"):
-                    details = []
-                    for surface in surfaces:
-                        products = [name for name, uses in cleaning_reference.items() if surface in uses]
-                        cleaner_text = ", ".join(products) or "πραγματοποιήθηκε"
-                        details.append(f"{surface} ({cleaner_text})")
-                    responses.append(" / ".join(details))
+        def cleaning_detail(task):
+            surfaces = task if isinstance(task, tuple) else (task,)
+            details = []
+            for surface in surfaces:
+                products = [name for name, uses in cleaning_reference.items() if surface in uses]
+                cleaner_text = ", ".join(products) or "πραγματοποιήθηκε"
+                details.append(f"{surface} ({cleaner_text})")
+            return " / ".join(details)
 
-            st.divider()
-            notes = st.text_input("📝 Παρατηρήσεις / Προβλήματα:", placeholder="π.χ. Έλλειψη απορρυπαντικού...", key=f"notes_{category}")
-            
-            if st.form_submit_button("🚀 Οριστικοποίηση"):
-                if staff_name and len(responses) == len(tasks_data[category]):
-                    log = {"date": date_str, "time": datetime.now(greece_tz).strftime("%H:%M"), "user_name": staff_name, 
-                           "log_type": "Καθαρισμός", "item": category, "value": "ΟΛΟΚΛΗΡΩΘΗΚΕ", 
-                           "status": "ΟΚ", "cleaner": " | ".join(responses), "notes": notes if notes else "-"}
-                    supabase.table("haccp_log").insert([log]).execute()
-                    st.success("Ενημερώθηκε!")
-                    time.sleep(1)
+        if st.checkbox("Ετήσια καταχώριση καθαρισμών", key="haccp_year_mode"):
+            today = datetime.now(greece_tz).date()
+            year = int(st.number_input("Έτος καθαρισμών", 2000, today.year + 1, today.year, step=1))
+            st.write("Υπεύθυνος · Καλούδης")
+            st.caption("Επίλεξε τις ημερομηνίες στις οποίες έγιναν όλες οι εργασίες κάθε κατηγορίας. Η ώρα αφορά τη μαζική καταχώριση και είναι κοινή για την παρτίδα. Οι υπάρχουσες εγγραφές διατηρούνται.")
+            def recorded_dates(item):
+                result = (supabase.table("haccp_log").select("date")
+                          .eq("log_type", "Καθαρισμός").eq("item", item)
+                          .like("date", f"%/{year}").execute())
+                return {row["date"] for row in result.data}
+
+            first = today.replace(year=year, month=1, day=1)
+            last = min(today, first.replace(month=12, day=31))
+            days = [(first + timedelta(days=n)).strftime("%d/%m/%Y")
+                    for n in range((last - first).days + 1)]
+            if not days:
+                st.info("Η καταχώριση ανοίγει την πρώτη ημέρα του έτους.")
+            else:
+                use_schedule = year == 2026 and st.checkbox(
+                    "Προεπιλογή 2026 · καθημερινά, κάθε Κυριακή και τελευταία εργάσιμη (Δευτέρα–Παρασκευή)",
+                    key="annual_schedule_2026")
+                def scheduled(item, day):
+                    d = datetime.strptime(day, "%d/%m/%Y").date()
+                    if item == "Ημερήσιος Καθαρισμός":
+                        return True
+                    if item == "Εβδομαδιαίος Καθαρισμός":
+                        return d.weekday() == 6
+                    if item == "Μηνιαίος Καθαρισμός":
+                        next_workday = d + timedelta(days=3 if d.weekday() == 4 else 1)
+                        return d.weekday() < 5 and next_workday.month != d.month
+                    return False
+
+                selected = {}
+                for item, tasks in tasks_data.items():
+                    existing = recorded_dates(item)
+                    available = [day for day in days if day not in existing]
+                    st.markdown(f"**{item} · {len(existing)} καταχωρισμένες ημέρες**")
+                    st.caption(" • ".join(cleaning_detail(task) for task in tasks))
+                    selected[item] = st.multiselect(f"Ημερομηνίες · {item}", available,
+                                                   default=[d for d in available if use_schedule and scheduled(item, d)],
+                                                   key=f"annual_{year}_{item}_{use_schedule}_{today}_{len(existing)}")
+                count = sum(map(len, selected.values()))
+                if count and st.button(f"Επιβεβαιώνω ότι έγιναν και αποθηκεύω {count} εγγραφές", key="annual_save"):
+                    rows = []
+                    stamp = datetime.now(greece_tz).strftime("%H:%M")
+                    for item, dates in selected.items():
+                        if not dates:
+                            continue
+                        existing = recorded_dates(item)
+                        details = " | ".join(map(cleaning_detail, tasks_data[item]))
+                        for day in sorted(set(dates).intersection(days) - existing):
+                            rows.append({"date": day, "time": stamp, "user_name": "Καλούδης",
+                                         "log_type": "Καθαρισμός", "item": item,
+                                         "value": "ΟΛΟΚΛΗΡΩΘΗΚΕ", "status": "ΟΚ",
+                                         "cleaner": details, "notes": "-"})
+                    if rows:
+                        supabase.table("haccp_log").insert(rows).execute()
+                    st.success(f"Νέες εγγραφές · {len(rows)}. Παραλείφθηκαν · {count - len(rows)}.")
+                    time.sleep(2)
                     st.rerun()
-                else: 
-                    st.error("Επιλέξτε όλες τις εργασίες (check) και βάλτε το όνομά σας πάνω-πάνω!")
+        else:
+            category = st.radio("Πρόγραμμα:", list(tasks_data.keys()), horizontal=True)
+            with st.form(f"cleaning_{category}"):
+                st.markdown(f"#### {category}")
+                st.caption("Τα καθαριστικά καταγράφονται αυτόματα βάσει του πίνακα. Για τυχόν αποκλίσεις συμπληρώστε τις παρατηρήσεις.")
+                responses = []
+                for i, task in enumerate(tasks_data[category]):
+                    surfaces = task if isinstance(task, tuple) else (task,)
+                    if st.checkbox(", ".join(surfaces), key=f"c_{category}_{i}"):
+                        responses.append(cleaning_detail(task))
+
+                st.divider()
+                notes = st.text_input("📝 Παρατηρήσεις / Προβλήματα:", placeholder="π.χ. Έλλειψη απορρυπαντικού...", key=f"notes_{category}")
+            
+                if st.form_submit_button("🚀 Οριστικοποίηση"):
+                    if staff_name and len(responses) == len(tasks_data[category]):
+                        log = {"date": date_str, "time": datetime.now(greece_tz).strftime("%H:%M"), "user_name": staff_name, 
+                               "log_type": "Καθαρισμός", "item": category, "value": "ΟΛΟΚΛΗΡΩΘΗΚΕ", 
+                               "status": "ΟΚ", "cleaner": " | ".join(responses), "notes": notes if notes else "-"}
+                        supabase.table("haccp_log").insert([log]).execute()
+                        st.success("Ενημερώθηκε!")
+                        time.sleep(1)
+                        st.rerun()
+                    else: 
+                        st.error("Επιλέξτε όλες τις εργασίες (check) και βάλτε το όνομά σας πάνω-πάνω!")
 
     # --- TAB 3: ΑΡΧΕΙΟ & ΕΚΤΥΠΩΣΕΙΣ ---
     with tab3:
